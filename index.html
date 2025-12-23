@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Akbar Stock Management (ASM)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<style>
+:root{
+  --primary:#1e88e5;
+  --dark:#1f2937;
+  --light:#f3f4f6;
+  --white:#ffffff;
+}
+
+*{
+  box-sizing:border-box;
+  font-family:Segoe UI,Arial,sans-serif;
+}
+
+body{
+  margin:0;
+  background:var(--light);
+  color:#333;
+}
+
+header{
+  background:var(--primary);
+  color:white;
+  padding:16px;
+  text-align:center;
+  font-size:22px;
+  font-weight:600;
+}
+
+.container{
+  max-width:1300px;
+  margin:auto;
+  padding:15px;
+}
+
+.card{
+  background:var(--white);
+  padding:15px;
+  margin-bottom:15px;
+  border-radius:10px;
+  box-shadow:0 4px 10px rgba(0,0,0,0.08);
+}
+
+h2{
+  margin-top:0;
+  color:var(--dark);
+}
+
+.flex{
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(200px,1fr));
+  gap:10px;
+}
+
+input{
+  padding:8px;
+  width:100%;
+  border:1px solid #ccc;
+  border-radius:6px;
+}
+
+button{
+  background:var(--primary);
+  color:white;
+  border:none;
+  padding:6px 10px;
+  border-radius:6px;
+  cursor:pointer;
+  margin:2px;
+}
+
+button.secondary{
+  background:#4b5563;
+}
+
+button.danger{
+  background:#dc2626;
+}
+
+button:hover{
+  opacity:0.9;
+}
+
+table{
+  width:100%;
+  border-collapse:collapse;
+  font-size:14px;
+}
+
+th,td{
+  padding:8px;
+  border:1px solid #ddd;
+  text-align:center;
+}
+
+th{
+  background:#e5e7eb;
+}
+
+.balance{
+  font-weight:bold;
+  color:green;
+}
+
+.total{
+  font-weight:bold;
+  color:#1e40af;
+}
+
+/* Invoice */
+.invoice{
+  display:none;
+}
+
+@media print{
+  body *{ visibility:hidden; }
+  .invoice, .invoice *{ visibility:visible; }
+  .invoice{
+    position:absolute;
+    top:0;
+    left:0;
+    width:100%;
+  }
+}
+</style>
+</head>
+
+<body>
+
+<header>Akbar Stock Management (ASM)</header>
+
+<div class="container">
+
+<!-- Add Item -->
+<div class="card">
+<h2>Add Item</h2>
+<div class="flex">
+  <input id="name" placeholder="Item Name">
+  <input id="price" placeholder="Price">
+  <input id="qty" placeholder="Opening Quantity">
+</div>
+<br>
+<button onclick="addItem()">Add Item</button>
+<button class="danger" onclick="clearAll()">Clear All Data</button>
+</div>
+
+<!-- Stock Table -->
+<div class="card">
+<h2>Stock Register</h2>
+<table id="table"></table>
+</div>
+
+</div>
+
+<!-- Invoice -->
+<div class="invoice card">
+<h2>Invoice</h2>
+<p><b>Item Name:</b> <span id="iName"></span></p>
+<p><b>Price:</b> ₹<span id="iPrice"></span></p>
+<p><b>Quantity Sold:</b> <span id="iQty"></span></p>
+<p><b>Total Amount:</b> ₹<span id="iTotal"></span></p>
+<br>
+<button onclick="window.print()">Print Invoice</button>
+</div>
+
+<script>
+/* ===== DATA STORAGE ===== */
+let items = JSON.parse(localStorage.getItem("ASM_STOCK")) || [];
+
+/* ===== SAVE FUNCTION ===== */
+function saveData(){
+  localStorage.setItem("ASM_STOCK", JSON.stringify(items));
+}
+
+/* ===== ADD ITEM ===== */
+function addItem(){
+  let name=nameEl.value.trim();
+  let price=Number(priceEl.value);
+  let qty=Number(qtyEl.value);
+
+  if(!name||!price||!qty){
+    alert("Please fill all fields");
+    return;
+  }
+
+  items.push({
+    name,
+    price,
+    opening: qty,
+    stockIn: 0,
+    stockOut: 0,
+    suspense: 0,
+    balance: qty
+  });
+
+  saveData();
+  render();
+
+  nameEl.value=priceEl.value=qtyEl.value="";
+}
+
+/* ===== RENDER TABLE ===== */
+function render(){
+  table.innerHTML=`
+<tr>
+  <th>Item</th>
+  <th>Price</th>
+  <th>Stock In</th>
+  <th>Stock Out</th>
+  <th>Suspense</th>
+  <th>Balance</th>
+  <th>Total Value</th>
+  <th>Actions</th>
+</tr>`;
+
+  items.forEach((i,idx)=>{
+    let totalValue = i.balance * i.price;
+
+    table.innerHTML+=`
+<tr>
+  <td>${i.name}</td>
+  <td>₹${i.price}</td>
+
+  <td>
+    ${i.stockIn}<br>
+    <input type="number" placeholder="+In"
+     onchange="update(${idx},'in',this.value)">
+  </td>
+
+  <td>
+    ${i.stockOut}<br>
+    <input type="number" placeholder="-Out"
+     onchange="update(${idx},'out',this.value)">
+  </td>
+
+  <td>
+    ${i.suspense}<br>
+    <input type="number" placeholder="Suspense"
+     onchange="update(${idx},'suspense',this.value)">
+  </td>
+
+  <td class="balance">${i.balance}</td>
+  <td class="total">₹${totalValue}</td>
+
+  <td>
+    <button class="secondary" onclick="editItem(${idx})">Edit</button>
+    <button onclick="invoice(${idx})">Invoice</button>
+  </td>
+</tr>`;
+  });
+}
+
+/* ===== UPDATE STOCK ===== */
+function update(id,type,val){
+  val=Number(val);
+  if(!val) return;
+
+  let i=items[id];
+
+  if(type==="in"){
+    i.stockIn += val;
+  }
+  else if(type==="out"){
+    if(val > i.balance){
+      alert("Not enough stock available");
+      return;
+    }
+    i.stockOut += val;
+  }
+  else if(type==="suspense"){
+    i.suspense += val;
+  }
+
+  i.balance = i.opening + i.stockIn - i.stockOut;
+  saveData();
+  render();
+}
+
+/* ===== EDIT ITEM ===== */
+function editItem(id){
+  let i = items[id];
+
+  let newName = prompt("Edit Item Name", i.name);
+  if(newName && newName.trim() !== "") i.name = newName;
+
+  let newPrice = prompt("Edit Price", i.price);
+  if(newPrice && !isNaN(newPrice)) i.price = Number(newPrice);
+
+  let newOpening = prompt("Edit Opening Quantity", i.opening);
+  if(newOpening && !isNaN(newOpening)){
+    i.opening = Number(newOpening);
+    i.balance = i.opening + i.stockIn - i.stockOut;
+  }
+
+  saveData();
+  render();
+}
+
+/* ===== INVOICE ===== */
+function invoice(id){
+  let i=items[id];
+  document.querySelector(".invoice").style.display="block";
+  iName.textContent=i.name;
+  iPrice.textContent=i.price;
+  iQty.textContent=i.stockOut;
+  iTotal.textContent=i.stockOut * i.price;
+}
+
+/* ===== CLEAR ALL ===== */
+function clearAll(){
+  if(confirm("Delete all stock data permanently?")){
+    localStorage.removeItem("ASM_STOCK");
+    items=[];
+    render();
+  }
+}
+
+/* ===== ELEMENTS ===== */
+const nameEl=document.getElementById("name");
+const priceEl=document.getElementById("price");
+const qtyEl=document.getElementById("qty");
+const table=document.getElementById("table");
+
+/* ===== LOAD ON START ===== */
+render();
+</script>
+
+</body>
+</html>
